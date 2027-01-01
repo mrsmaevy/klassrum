@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import {
   AlarmClock, CalendarCheck, Clock, Dices, GripVertical, Hourglass, Image, MessageSquareText, NotebookPen,
-  Pause, Pencil, Play, Plus, RotateCcw, Shuffle, SmilePlus, Trash2, Users, Volume2, MonitorPlay, Check, AudioLines, Trophy, TrafficCone, Minus, Mic, MicOff,
+  Pause, Pencil, Play, Plus, RotateCcw, Shuffle, SmilePlus, Trash2, Users, Volume2, MonitorPlay, Check, Trophy, TrafficCone, Minus,
 } from 'lucide-react';
 import { AGENDA_ICONS, MOODS, PICTURE_SUPPORT, WORK_FORMATS } from './data.js';
 import { idleTimer, newRounds, parseNames } from './board.js';
@@ -448,77 +448,6 @@ const GroupWidget = ({ board, patch, selected }) => {
   );
 };
 
-const SoundWidget = ({ board, patch, selected }) => {
-  const [level, setLevel] = useState(null); // null = mikrofonen är av
-  const [blocked, setBlocked] = useState(false);
-  const stop = useRef(null);
-  const alive = useRef(true);
-  useEffect(() => {
-    alive.current = true;
-    return () => { alive.current = false; stop.current?.(); };
-  }, []);
-
-  // Ljudet mäts bara här i webbläsaren. Inget spelas in eller skickas.
-  const start = async () => {
-    setBlocked(false);
-    try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: { autoGainControl: false, noiseSuppression: false, echoCancellation: false } });
-      const ctx = new AudioContext();
-      const end = () => { stream.getTracks().forEach((t) => t.stop()); ctx.close(); };
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 2048;
-      const source = ctx.createMediaStreamSource(stream);
-      source.connect(analyser);
-      await ctx.resume();
-      if (!alive.current) return end();
-      const data = new Float32Array(analyser.fftSize);
-      let smooth = 0;
-      const id = setInterval(() => {
-        analyser.getFloatTimeDomainData(data);
-        const db = 20 * Math.log10(Math.sqrt(data.reduce((s, v) => s + v * v, 0) / data.length) || 1e-6);
-        const now = Math.max(0, Math.min(100, ((db + 65) / 55) * 100)); // -65 dB är tyst, -10 dB är fullt
-        smooth += (now - smooth) * (now > smooth ? 0.35 : 0.12);
-        setLevel(Math.round(smooth));
-      }, 100);
-      stop.current = () => { clearInterval(id); source.disconnect(); end(); stop.current = null; };
-      setLevel(0);
-    } catch {
-      setBlocked(true);
-    }
-  };
-
-  if (level === null) {
-    return (
-      <div className="col middle">
-        <p className="hint">Visar hur högt det låter i klassrummet. Inget spelas in.</p>
-        {blocked && <p className="error" role="alert">Mikrofonen går inte att använda. Tillåt den i webbläsarens adressfält och försök igen.</p>}
-        <button className="btn primary" onClick={start}><Mic /> Starta mikrofonen</button>
-      </div>
-    );
-  }
-  const limit = board.soundLimit;
-  const state = level > limit ? 'high' : level > limit * 0.75 ? 'mid' : 'low';
-  return (
-    <div className="col">
-      <div className={`sound-text ${state}`}>{{ low: 'Lagom', mid: 'Börjar bli högt', high: 'För högt' }[state]}</div>
-      <div className="meter" role="meter" aria-label="Ljudnivå" aria-valuenow={level} aria-valuemin={0} aria-valuemax={100}>
-        {Array.from({ length: 20 }, (_, i) => {
-          const v = i * 5;
-          return <i key={i} className={`${v > limit ? 'high' : v > limit * 0.75 ? 'mid' : 'low'}${level > v ? ' lit' : ''}`} style={{ height: `${35 + i * 3.4}%` }} />;
-        })}
-      </div>
-      {selected && (
-        <div className="row sound-set">
-          <label className="label grow">Gräns för hög nivå
-            <input type="range" min="15" max="95" step="5" value={limit} onChange={(e) => patch({ soundLimit: Number(e.target.value) })} />
-          </label>
-          <button className="btn" onClick={() => { stop.current?.(); setLevel(null); }}><MicOff /> Stäng av</button>
-        </div>
-      )}
-    </div>
-  );
-};
-
 const ScoreWidget = ({ board, patch, selected }) => {
   const teams = board.teams;
   const edit = (id, d) => patch({ teams: teams.map((t) => (t.id === id ? { ...t, ...d } : t)) });
@@ -678,7 +607,6 @@ export const WIDGETS = {
   bildstod: { title: 'Bildstöd', Icon: Image, Content: PictureWidget, tint: 'green' },
   youtube: { title: 'YouTube', Icon: MonitorPlay, Content: YouTubeWidget, tint: 'green' },
   workformat: { title: 'Arbetssätt', Icon: Volume2, Content: WorkFormatWidget, tint: 'red', group: true },
-  sound: { title: 'Ljudnivå', Icon: AudioLines, Content: SoundWidget, tint: 'red' },
   light: { title: 'Trafikljus', Icon: TrafficCone, Content: LightWidget, tint: 'red' },
   randomizer: { title: 'Slumpa elev', Icon: Shuffle, Content: RandomizerWidget, tint: 'blue', group: true },
   group: { title: 'Grupper', Icon: Users, Content: GroupWidget, tint: 'blue' },
