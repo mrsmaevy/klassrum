@@ -1,27 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Cloud, Eraser, EyeOff, Eye, Image, Maximize, Minimize, Presentation, Sticker as StickerIcon, Trash2, Upload, X } from 'lucide-react';
-import { emptyBoard, findFreeSpot, placeRect, fromTemplate, loadSavedBoard, newRounds, saveBoard, toTemplate } from './board.js';
-import { PHOTOS, SCHOOL_COLORS, STICKERS } from './data.js';
+import { Cloud, Eraser, EyeOff, Eye, Image, Maximize, Minimize, LayoutGrid, PenLine, Presentation, Sticker as StickerIcon, Trash2, Upload, X } from 'lucide-react';
+import { emptyBoard, findFreeSpot, placeRect, fromTemplate, loadSavedBoard, newId, newRounds, saveBoard, toTemplate } from './board.js';
+import { BADGES, PHOTOS, SCHOOL_COLORS, STICKERS } from './data.js';
 import { Sticker, useViewport, Widget } from './Frame.jsx';
-import { WIDGETS } from './widgets.jsx';
+import { Drawing } from './Drawing.jsx';
+import { shrinkImage } from './image.js';
+import { PicturePicker } from './Pictures.jsx';
+import { DEFAULT_DOCK, WIDGETS } from './registry.js';
 import { openStarter, STARTERS } from './starters.js';
 import { loadCloud } from './cloudLoader.js';
-
-const shrinkImage = (file) => new Promise((resolve, reject) => {
-  const url = URL.createObjectURL(file);
-  const img = new window.Image();
-  img.onload = () => {
-    URL.revokeObjectURL(url);
-    const scale = Math.min(1, 1280 / img.width);
-    const canvas = document.createElement('canvas');
-    canvas.width = img.width * scale;
-    canvas.height = img.height * scale;
-    canvas.getContext('2d').drawImage(img, 0, 0, canvas.width, canvas.height);
-    resolve(canvas.toDataURL('image/jpeg', 0.55));
-  };
-  img.onerror = () => { URL.revokeObjectURL(url); reject(new Error('bild')); };
-  img.src = url;
-});
 
 const Panel = ({ title, className, onClose, children }) => (
   <div className={`panel ${className}`} role="dialog" aria-label={title}>
@@ -117,6 +104,54 @@ const TemplatesPanel = ({ onStart, user, templates, current, onLogin, onLogout, 
   );
 };
 
+const StickerPanel = ({ onAdd, onClose }) => {
+  const [cat, setCat] = useState('Beröm');
+  return (
+    <Panel title="Klistermärken" className="bottom wide" onClose={onClose}>
+      <div className="tabs">
+        {[...Object.keys(STICKERS), 'Textmärken', 'Bildstöd'].map((c) => <button key={c} aria-pressed={c === cat} onClick={() => setCat(c)}>{c}</button>)}
+      </div>
+      {cat === 'Textmärken' ? (
+        <div className="badge-list">{BADGES.map(([text, tone]) => <button key={text} onClick={() => onAdd({ text, tone, size: 150 })}><span className={`badge ${tone}`}>{text}</span></button>)}</div>
+      ) : cat === 'Bildstöd' ? (
+        <PicturePicker onPick={(p) => onAdd(p.pic ? { pic: p.pic, size: 140 } : { emoji: p.icon, size: 96 })} />
+      ) : (
+        <div className="sticker-list">{STICKERS[cat].map((e) => <button key={e} onClick={() => onAdd({ emoji: e, size: 96 })}>{e}</button>)}</div>
+      )}
+    </Panel>
+  );
+};
+
+const ToolsPanel = ({ open, dock, onToggle, onDock, onClose }) => {
+  const [choosing, setChoosing] = useState(false);
+  const cats = [...new Set(Object.values(WIDGETS).map((w) => w.cat))];
+  return (
+    <Panel title="Alla verktyg" className="bottom wide tools" onClose={onClose}>
+      <div className="row">
+        <p className="grow">{choosing ? 'Tryck på de verktyg som ska synas i raden längst ner.' : 'Tryck på ett verktyg för att visa eller dölja det.'}</p>
+        <button className={`btn${choosing ? ' primary' : ''}`} onClick={() => setChoosing(!choosing)}>{choosing ? 'Klar' : 'Ändra raden'}</button>
+      </div>
+      <div className="tool-cats">
+        {cats.map((cat) => (
+          <section key={cat}><h3>{cat}</h3>
+            <div className="tool-grid">
+              {Object.entries(WIDGETS).filter(([, w]) => w.cat === cat).map(([key, { title, Icon, tint }]) => (
+                <button key={key} className={tint} aria-pressed={choosing ? dock.includes(key) : open.includes(key)}
+                  onClick={() => (choosing ? onDock(dock.includes(key) ? dock.filter((k) => k !== key) : [...dock, key]) : onToggle(key))}><Icon /><span>{title}</span></button>
+              ))}
+            </div>
+          </section>
+        ))}
+      </div>
+    </Panel>
+  );
+};
+
+const DOCK_KEY = 'klassrum-rad';
+const loadDock = () => {
+  try { return JSON.parse(localStorage.getItem(DOCK_KEY)).filter((k) => WIDGETS[k]); } catch { return DEFAULT_DOCK; }
+};
+
 export const App = () => {
   const [board, setBoard] = useState(loadSavedBoard);
   const [selected, setSelected] = useState(null); // widgetnyckel eller klistermärkets id
@@ -127,7 +162,13 @@ export const App = () => {
   const [templates, setTemplates] = useState([]);
   const [clean, setClean] = useState(false);
   const [full, setFull] = useState(false);
+  const [drawing, setDrawing] = useState(false);
+  const [dock, setDock] = useState(loadDock);
   const viewport = useViewport();
+  const changeDock = (next) => {
+    setDock(next);
+    try { localStorage.setItem(DOCK_KEY, JSON.stringify(next)); } catch { /* raden gäller ändå tills sidan laddas om */ }
+  };
 
   const patch = useCallback((d) => setBoard((b) => ({ ...b, ...d })), []);
   const notify = useCallback((text, undo) => setToast({ text, undo }), []);
@@ -179,7 +220,12 @@ export const App = () => {
   };
   const saveAs = async (id, name) => {
     try {
-      const savedId = await (await loadCloud()).saveTemplate(id, toTemplate(latest.current, name, user.uid));
+      const data = toTemplate(latest.current, name, user.uid);
+      if (new Blob([JSON.stringify(data)]).size > 1e6) {
+        notify('Mallen är för stor att spara. Ta bort bilden eller välj en annan bakgrund.');
+        return false;
+      }
+      const savedId = await (await loadCloud()).saveTemplate(id, data);
       patch({ template: { id: savedId, name } });
       notify(`”${name}” är sparad.`);
       return true;
@@ -223,15 +269,16 @@ export const App = () => {
     patch({ open: [...board.open, key], layout: { ...board.layout, [key]: spot } });
     select(key);
   };
-  const addSticker = (emoji) => {
-    const id = Date.now();
-    patch({ stickers: [...board.stickers, { id, emoji, x: viewport.w / 2 - 48, y: viewport.h / 2 - 48, size: 96 }] });
+  const addSticker = (d) => {
+    const id = newId();
+    const n = board.stickers.length % 5; // sprid ut dem så att nya märken inte döljer varandra
+    patch({ stickers: [...board.stickers, { id, x: viewport.w / 2 - d.size / 2 + (n - 2) * 150, y: viewport.h / 3 - d.size / 2, ...d }] });
     setSelected(id);
     setMenu(null);
   };
   const clear = () => {
     const before = board;
-    setBoard({ ...emptyBoard(), bg: board.bg, namesList: board.namesList, rounds: newRounds() });
+    setBoard({ ...emptyBoard(), bg: board.bg, namesList: board.namesList, schedule: board.schedule, rounds: newRounds() });
     setSelected(null);
     setMenu(null);
     notify('Tavlan är rensad.', () => setBoard(before));
@@ -245,6 +292,7 @@ export const App = () => {
       setMenu(null);
       setSelected(null);
       setClean(false);
+      setDrawing(false);
     };
     document.addEventListener('fullscreenchange', onFull);
     document.addEventListener('keydown', onKey);
@@ -255,6 +303,10 @@ export const App = () => {
   }, []);
   const toggleFull = () => (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen?.())?.catch?.(() => {});
   const flip = (m) => { setMenu(menu === m ? null : m); setSelected(null); };
+
+  // Raden visar de valda verktygen och allt som är öppet. Knapparna krymper så att raden får plats.
+  const shown = Object.entries(WIDGETS).filter(([key]) => dock.includes(key) || board.open.includes(key));
+  const buttonWidth = Math.max(38, Math.min(82, Math.floor((viewport.w - 130) / (shown.length + 3)) - 2));
 
   return (
     <div className="app">
@@ -267,15 +319,15 @@ export const App = () => {
           onChange={(d) => patch({ stickers: board.stickers.map((x) => (x.id === s.id ? { ...x, ...d } : x)) })} />
       ))}
 
-      {Object.entries(WIDGETS).map(([key, { title, Content }]) => board.open.includes(key) && (
-        <Widget key={key} title={title} layout={board.layout[key]} viewport={viewport} zIndex={10 + stack.indexOf(key) + 1}
+      {Object.entries(WIDGETS).map(([key, { title, Content, strip }]) => board.open.includes(key) && (
+        <Widget key={key} title={title} strip={strip} layout={board.layout[key]} viewport={viewport} zIndex={10 + stack.indexOf(key) + 1}
           selected={selected === key} onSelect={() => select(key)} onRaise={() => raise(key)} onClose={() => closeWidget(key)}
           onLayout={(r) => patch({ layout: { ...board.layout, [key]: r } })}>
           <Content board={board} patch={patch} selected={selected === key} />
         </Widget>
       ))}
 
-      {!board.open.length && !board.stickers.length && !clean && (
+      {!board.open.length && !board.stickers.length && !board.strokes.length && !clean && !drawing && (
         <div className="welcome">
           <h1>Dags för <em>lektion</em></h1>
           <p>Börja med en färdig tavla, eller välj verktyg längst ner.</p>
@@ -283,7 +335,9 @@ export const App = () => {
         </div>
       )}
 
-      {clean ? (
+      <Drawing strokes={board.strokes} active={drawing} onChange={(strokes) => patch({ strokes })} onDone={() => setDrawing(false)} />
+
+      {drawing ? null : clean ? (
         <button className="chip show-menus" onClick={() => setClean(false)}><Eye /> Visa menyer</button>
       ) : (
         <>
@@ -298,11 +352,13 @@ export const App = () => {
             </nav>
           </div>
 
-          <nav className="dock" aria-label="Verktyg">
-            {Object.entries(WIDGETS).map(([key, { title, Icon, group, tint }]) => (
-              <button key={key} className={`${tint}${group ? ' sep' : ''}`} aria-pressed={board.open.includes(key)} onClick={() => toggleWidget(key)}><Icon /><span>{title}</span></button>
+          <nav className={`dock${buttonWidth < 62 ? ' compact' : ''}`} style={{ '--bw': `${buttonWidth}px` }} aria-label="Verktyg">
+            {shown.map(([key, { title, Icon, cat, tint }], i) => (
+              <button key={key} className={`${tint}${i && shown[i - 1][1].cat !== cat ? ' sep' : ''}`} title={title} aria-label={title} aria-pressed={board.open.includes(key)} onClick={() => toggleWidget(key)}><Icon /><span>{title}</span></button>
             ))}
-            <button className="gold" aria-expanded={menu === 'stickers'} onClick={() => flip('stickers')}><StickerIcon /><span>Märken</span></button>
+            <button className="gold sep" title="Rita" aria-label="Rita" onClick={() => { setDrawing(true); setMenu(null); setSelected(null); }}><PenLine /><span>Rita</span></button>
+            <button className="gold" title="Märken" aria-label="Märken" aria-expanded={menu === 'stickers'} onClick={() => flip('stickers')}><StickerIcon /><span>Märken</span></button>
+            <button className="green" title="Alla verktyg" aria-label="Alla verktyg" aria-expanded={menu === 'tools'} onClick={() => flip('tools')}><LayoutGrid /><span>Alla verktyg</span></button>
           </nav>
         </>
       )}
@@ -312,13 +368,8 @@ export const App = () => {
           onSave={saveAs} onOpen={openTemplate} onDelete={removeTemplate} onClose={() => setMenu(null)} />
       )}
       {menu === 'bg' && <BackgroundPanel onPick={(bg) => { patch({ bg }); setMenu(null); }} onClose={() => setMenu(null)} notify={notify} />}
-      {menu === 'stickers' && (
-        <Panel title="Klistermärken" className="bottom" onClose={() => setMenu(null)}>
-          {Object.entries(STICKERS).map(([cat, list]) => (
-            <div key={cat}><h3>{cat}</h3><div className="sticker-list">{list.map((e) => <button key={e} onClick={() => addSticker(e)}>{e}</button>)}</div></div>
-          ))}
-        </Panel>
-      )}
+      {menu === 'stickers' && <StickerPanel onAdd={addSticker} onClose={() => setMenu(null)} />}
+      {menu === 'tools' && <ToolsPanel open={board.open} dock={dock} onDock={changeDock} onToggle={(k) => { toggleWidget(k); setMenu(null); }} onClose={() => setMenu(null)} />}
 
       {toast && (
         <div className="toast" role="status">{toast.text}

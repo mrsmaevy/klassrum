@@ -44,6 +44,20 @@ export const StudentCheckIn = ({ boardId, question }) => {
   );
 };
 
+export const StudentPoll = ({ boardId, question, options }) => {
+  const [status, send] = useSend('checkins', boardId);
+  return (
+    <Page boardId={boardId} status={status} sentText="Tack för din röst!">
+      <h1>{question}</h1>
+      <div className="student-options">
+        {options.slice(0, 6).map((o, i) => (
+          <button key={i} disabled={status === 'sending'} onClick={() => send({ emoji: 'ABCDEF'[i] })}><b>{'ABCDEF'[i]}</b> {o}</button>
+        ))}
+      </div>
+    </Page>
+  );
+};
+
 export const StudentExitTicket = ({ boardId, question }) => {
   const [name, setName] = useState('');
   const [text, setText] = useState('');

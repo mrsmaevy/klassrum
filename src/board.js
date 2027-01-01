@@ -17,12 +17,24 @@ export const DEFAULT_LAYOUT = {
   exitticket: { x: 450, y: 150, w: 520, h: 460 },
   score: { x: 400, y: 120, w: 460, h: 320 },
   light: { x: 400, y: 120, w: 220, h: 400 },
+  stopwatch: { x: 400, y: 120, w: 300, h: 200 },
+  calendar: { x: 400, y: 120, w: 420, h: 380 },
+  countdown: { x: 400, y: 120, w: 300, h: 260 },
+  schedule: { x: 400, y: 120, w: 480, h: 420 },
+  poll: { x: 400, y: 120, w: 480, h: 460 },
+  image: { x: 400, y: 120, w: 420, h: 340 },
+  pdf: { x: 400, y: 90, w: 560, h: 560 },
+  embed: { x: 400, y: 90, w: 640, h: 460 },
+  link: { x: 400, y: 120, w: 340, h: 200 },
+  qr: { x: 400, y: 120, w: 320, h: 360 },
 };
+
+export const newId = () => Date.now() * 1000 + Math.floor(Math.random() * 1000);
 
 export const defaultTeams = () => [{ id: 1, name: 'Lag 1', points: 0 }, { id: 2, name: 'Lag 2', points: 0 }];
 
 const newRoundId = () => 'board_' + Math.random().toString(36).slice(2, 11);
-export const newRounds = () => ({ checkin: newRoundId(), exitticket: newRoundId() });
+export const newRounds = () => ({ checkin: newRoundId(), exitticket: newRoundId(), poll: newRoundId() });
 
 export const idleTimer = (seconds) => ({ left: seconds, endAt: null });
 
@@ -41,7 +53,7 @@ export const emptyBoard = () => ({
   timerRun: idleTimer(300),
   timeTimerMinutes: 15,
   timeTimerRun: idleTimer(900),
-  bildstodData: { tag: 'NU', icon: '👂', label: 'Lyssna' },
+  bildstodData: { tag: 'NU', icon: '👂', pic: 6572, label: 'Lyssna' },
   youtubeUrl: '',
   namesList: 'Anna, Björn, Cecilia, David, Elin, Filip, Greta, Hugo, Ida, Johan',
   remaining: null, // null = ingen är dragen än
@@ -55,6 +67,16 @@ export const emptyBoard = () => ({
   teams: defaultTeams(),
   light: 2, // 0 rött, 1 gult, 2 grönt
   diceCount: 2,
+  notesSize: 1,
+  schedule: [], // { id, start, end, text, pic }
+  countdown: { title: '', date: '' },
+  stopwatch: { startAt: null, sum: 0 },
+  poll: { question: '', options: ['Ja', 'Nej'], active: false, hidden: false },
+  strokes: [], // det som är ritat på tavlan
+  imageData: '',
+  embed: '',
+  link: { url: '', title: '' },
+  qr: { url: '', title: '' },
   rounds: newRounds(),
   template: null, // { id, name } för den öppnade mallen
 });
@@ -69,6 +91,7 @@ export const loadSavedBoard = () => {
     if (!saved) return emptyBoard();
     const board = { ...emptyBoard(), ...saved.board };
     board.layout = { ...DEFAULT_LAYOUT, ...board.layout };
+    board.rounds = { ...newRounds(), ...board.rounds };
     board.open = board.open.filter((k) => DEFAULT_LAYOUT[k]);
     // Ny dag, nya svar: gårdagens incheckning ska inte ligga kvar.
     if (saved.day !== today()) board.rounds = newRounds();
@@ -85,6 +108,9 @@ export const saveBoard = (board) => {
     // Fullt eller avstängt: tavlan fungerar ändå, den sparas bara inte.
   }
 };
+
+// Fält som sparas rakt av i mallen. Saknas de i en äldre mall behålls det som redan står på tavlan.
+const KEPT = ['schedule', 'countdown', 'poll', 'imageData', 'embed', 'link', 'qr'];
 
 // Samma fält som tidigare, så att gamla och nya mallar går att blanda.
 export const toTemplate = (b, name, userId) => ({
@@ -112,6 +138,9 @@ export const toTemplate = (b, name, userId) => ({
   teams: b.teams,
   light: b.light,
   diceCount: b.diceCount,
+  notesSize: b.notesSize,
+  strokes: b.strokes,
+  ...Object.fromEntries(KEPT.map((k) => [k, b[k]])),
   timestamp: new Date(),
 });
 
@@ -154,6 +183,9 @@ export const fromTemplate = (t, current) => {
     teams: t.teams || defaultTeams(),
     light: t.light ?? 2,
     diceCount: t.diceCount ?? 2,
+    notesSize: t.notesSize ?? 1,
+    strokes: t.strokes ?? [],
+    ...Object.fromEntries(KEPT.map((k) => [k, t[k] ?? current[k]])),
     rounds: newRounds(),
     template: { id: t.id, name: t.name },
   };

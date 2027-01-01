@@ -9,7 +9,7 @@ export const STARTERS = [
     data: { notesText: 'Välkomna!\n\nTa fram bok och penna.', agendaItems: agenda(['📖', 'Tyst läsning'], ['🗣️', 'Genomgång'], ['✍️', 'Eget arbete'], ['⭐', 'Avslutning']) } },
   { icon: '😊', name: 'Incheckning', about: 'Hur mår klassen i dag?', tone: 'green',
     boxes: { checkin: [0, 0, .62, 1], clock: [.62, 0, .38, .4], bildstod: [.62, .4, .38, .6] },
-    data: { bildstodData: { tag: 'NU', icon: '👂', label: 'Lyssna' } } },
+    data: { bildstodData: { tag: 'NU', icon: '👂', pic: 6572, label: 'Lyssna' } } },
   { icon: '🤫', name: 'Tyst arbete', about: 'Time Timer, arbetssätt och klocka', tone: 'red',
     boxes: { timetimer: [0, 0, .46, 1], workformat: [.46, 0, .54, .55], clock: [.46, .55, .54, .45] },
     data: { workFormatIdx: 0, timeTimerMinutes: 20 } },

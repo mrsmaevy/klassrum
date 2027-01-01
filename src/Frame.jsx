@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { GripHorizontal, X } from 'lucide-react';
 import { fitRect, placeRect } from './board.js';
+import { pictogramUrl } from './pictograms.js';
 
 const INTERACTIVE = 'button, a, input, textarea, select, iframe, label, [data-nodrag]';
 
@@ -44,7 +45,7 @@ const useLiveRect = (rect, onChange) => {
   return [live || rect, change, commit];
 };
 
-export const Widget = ({ title, layout, viewport, zIndex, selected, onSelect, onRaise, onClose, onLayout, children }) => {
+export const Widget = ({ title, layout, viewport, zIndex, selected, onSelect, onRaise, onClose, onLayout, strip, children }) => {
   const [rect, change, commit] = useLiveRect(placeRect(layout, viewport), onLayout);
 
   const drag = (e) => {
@@ -75,7 +76,7 @@ export const Widget = ({ title, layout, viewport, zIndex, selected, onSelect, on
       onPointerDown={drag}
       onClick={(e) => { if (selected || !e.target.closest('button, a')) onSelect(); }}
     >
-      <div className="widget-body"><div className="widget-fill">{children}</div></div>
+      <div className={`widget-body${strip ? ' has-strip' : ''}`}>{strip && <div className="strip"><GripHorizontal size={16} /> {title}</div>}<div className="widget-fill">{children}</div></div>
       {selected && (
         <>
           <div className={`widget-bar ${bar}`}>
@@ -116,7 +117,7 @@ export const Sticker = ({ sticker, viewport, selected, onSelect, onRemove, onCha
       onPointerDown={drag}
       onClick={onSelect}
     >
-      {sticker.emoji}
+      {sticker.text ? <span className={`badge ${sticker.tone}`}>{sticker.text}</span> : sticker.pic ? <img src={pictogramUrl(sticker.pic)} alt="" draggable={false} /> : sticker.emoji}
       {selected && (
         <>
           <button className="sticker-x" onClick={(e) => { e.stopPropagation(); onRemove(); }} aria-label="Ta bort klistermärke"><X size={16} /></button>

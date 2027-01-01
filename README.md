@@ -7,7 +7,7 @@ Digital klassrumsskärm för Täby Parkskolan.
 ## Ändra något
 
 1. `npm install` (första gången)
-2. Ändra i `src/`: utseendet finns i `styles.css`, verktygen i `widgets.jsx`, ikoner, foton och färger i `data.js` och färdiga tavlor i `starters.js`.
+2. Ändra i `src/`: utseendet finns i `styles.css`, verktygen i `widgets.jsx` och `more.jsx` (listan finns i `registry.js`), ikoner, foton och färger i `data.js` och färdiga tavlor i `starters.js`.
 3. `npm run build`
 4. Checka in både `src/`, `index.html` och `assets/`.
 
@@ -16,3 +16,7 @@ Sidan måste öppnas via en webbadress, till exempel `npx serve`. Det går inte 
 ## Data
 
 Mallar, incheckningar och exit tickets ligger i Firebase (`src/cloud.js`). Den öppna tavlan, med klasslistan, sparas i webbläsaren.
+
+## Bildstöd
+
+Bilderna i `assets/bildstod/` kommer från [ARASAAC](https://arasaac.org) och får bara användas icke-kommersiellt (CC BY-NC-SA). Se `assets/bildstod/LICENS.md`. Listan över bilder finns i `src/pictograms.js`.
