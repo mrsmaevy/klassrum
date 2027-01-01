@@ -7,7 +7,7 @@ Digital klassrumsskärm för Täby Parkskolan.
 ## Ändra något
 
 1. `npm install` (första gången)
-2. Ändra i `src/`: utseendet finns i `styles.css`, verktygen i `widgets.jsx`, ikoner, foton och färger i `data.js`.
+2. Ändra i `src/`: utseendet finns i `styles.css`, verktygen i `widgets.jsx`, ikoner, foton och färger i `data.js` och färdiga tavlor i `starters.js`.
 3. `npm run build`
 4. Checka in både `src/`, `index.html` och `assets/`.
 

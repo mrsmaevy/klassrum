@@ -4,6 +4,7 @@ import { emptyBoard, findFreeSpot, placeRect, fromTemplate, loadSavedBoard, newR
 import { PHOTOS, SCHOOL_COLORS, STICKERS } from './data.js';
 import { Sticker, useViewport, Widget } from './Frame.jsx';
 import { WIDGETS } from './widgets.jsx';
+import { openStarter, STARTERS } from './starters.js';
 import { loadCloud } from './cloudLoader.js';
 
 const shrinkImage = (file) => new Promise((resolve, reject) => {
@@ -56,7 +57,17 @@ const BackgroundPanel = ({ onPick, onClose, notify }) => {
   );
 };
 
-const TemplatesPanel = ({ user, templates, current, onLogin, onLogout, onSave, onOpen, onDelete, onClose }) => {
+const StarterTiles = ({ onStart }) => (
+  <div className="starters">
+    {STARTERS.map((s) => (
+      <button key={s.name} className={s.tone} onClick={() => onStart(s)}>
+        <span className="starter-icon">{s.icon}</span><b>{s.name}</b><small>{s.about}</small>
+      </button>
+    ))}
+  </div>
+);
+
+const TemplatesPanel = ({ onStart, user, templates, current, onLogin, onLogout, onSave, onOpen, onDelete, onClose }) => {
   const [name, setName] = useState('');
   const [deleting, setDeleting] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -70,6 +81,8 @@ const TemplatesPanel = ({ user, templates, current, onLogin, onLogout, onSave, o
       <Panel title="Mallar" className="right" onClose={onClose}>
         <p>Logga in för att spara tavlor som mallar och öppna dem på vilken dator som helst.</p>
         <button className="btn primary wide" onClick={onLogin}>Logga in med Google</button>
+        <h3>Färdiga tavlor</h3>
+        <StarterTiles onStart={onStart} />
       </Panel>
     );
   }
@@ -97,6 +110,8 @@ const TemplatesPanel = ({ user, templates, current, onLogin, onLogout, onSave, o
           </li>
         ))}
       </ul>
+      <h3>Färdiga tavlor</h3>
+      <StarterTiles onStart={onStart} />
       <footer><span>{user.displayName || user.email}</span><button className="link" onClick={onLogout}>Logga ut</button></footer>
     </Panel>
   );
@@ -187,6 +202,14 @@ export const App = () => {
     notify(`”${t.name}” är öppnad.`, () => setBoard(before));
   };
 
+  const start = (s) => {
+    const before = latest.current;
+    setBoard(openStarter(s, before, viewport));
+    setSelected(null);
+    setMenu(null);
+    notify(`”${s.name}” är öppnad.`, () => setBoard(before));
+  };
+
   /* Tavlan */
   const raise = (key) => setStack((s) => (s.at(-1) === key ? s : [...s.filter((k) => k !== key), key]));
   const select = (key) => { setSelected(key); raise(key); setMenu(null); };
@@ -253,7 +276,11 @@ export const App = () => {
       ))}
 
       {!board.open.length && !board.stickers.length && !clean && (
-        <div className="welcome"><h1>Dags för lektion</h1><p>Välj något i raden längst ner för att börja.</p></div>
+        <div className="welcome">
+          <h1>Dags för <em>lektion</em></h1>
+          <p>Börja med en färdig tavla, eller välj verktyg längst ner.</p>
+          <StarterTiles onStart={start} />
+        </div>
       )}
 
       {clean ? (
@@ -272,16 +299,16 @@ export const App = () => {
           </div>
 
           <nav className="dock" aria-label="Verktyg">
-            {Object.entries(WIDGETS).map(([key, { title, Icon, group }]) => (
-              <button key={key} className={group ? 'sep' : ''} aria-pressed={board.open.includes(key)} onClick={() => toggleWidget(key)}><Icon /><span>{title}</span></button>
+            {Object.entries(WIDGETS).map(([key, { title, Icon, group, tint }]) => (
+              <button key={key} className={`${tint}${group ? ' sep' : ''}`} aria-pressed={board.open.includes(key)} onClick={() => toggleWidget(key)}><Icon /><span>{title}</span></button>
             ))}
-            <button aria-expanded={menu === 'stickers'} onClick={() => flip('stickers')}><StickerIcon /><span>Märken</span></button>
+            <button className="gold" aria-expanded={menu === 'stickers'} onClick={() => flip('stickers')}><StickerIcon /><span>Märken</span></button>
           </nav>
         </>
       )}
 
       {menu === 'templates' && (
-        <TemplatesPanel user={user} templates={templates} current={board.template} onLogin={login} onLogout={logout}
+        <TemplatesPanel onStart={start} user={user} templates={templates} current={board.template} onLogin={login} onLogout={logout}
           onSave={saveAs} onOpen={openTemplate} onDelete={removeTemplate} onClose={() => setMenu(null)} />
       )}
       {menu === 'bg' && <BackgroundPanel onPick={(bg) => { patch({ bg }); setMenu(null); }} onClose={() => setMenu(null)} notify={notify} />}

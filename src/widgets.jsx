@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
 import {
   AlarmClock, CalendarCheck, Clock, Dices, GripVertical, Hourglass, Image, MessageSquareText, NotebookPen,
-  Pause, Pencil, Play, Plus, RotateCcw, Shuffle, SmilePlus, Trash2, Users, Volume2, MonitorPlay, Check,
+  Pause, Pencil, Play, Plus, RotateCcw, Shuffle, SmilePlus, Trash2, Users, Volume2, MonitorPlay, Check, AudioLines, Trophy, TrafficCone, Minus, Mic, MicOff,
 } from 'lucide-react';
 import { AGENDA_ICONS, MOODS, PICTURE_SUPPORT, WORK_FORMATS } from './data.js';
 import { idleTimer, newRounds, parseNames } from './board.js';
@@ -307,8 +307,9 @@ const NotesWidget = ({ board, patch }) => (
 const DOTS = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const rollDie = () => 1 + Math.floor(Math.random() * 6);
 
-const DiceWidget = () => {
-  const [vals, setVals] = useState([3, 5]);
+const DiceWidget = ({ board, patch }) => {
+  const [both, setVals] = useState([3, 5]);
+  const vals = both.slice(0, board.diceCount);
   const [rolling, setRolling] = useState(false);
   const timer = useRef();
   useEffect(() => () => clearInterval(timer.current), []);
@@ -325,7 +326,7 @@ const DiceWidget = () => {
     <div className="col">
       <div className="segment">
         {[1, 2].map((n) => (
-          <button key={n} className={vals.length === n ? 'on' : ''} disabled={rolling} onClick={() => setVals(Array.from({ length: n }, (_, i) => vals[i] ?? rollDie()))}>
+          <button key={n} className={vals.length === n ? 'on' : ''} disabled={rolling} onClick={() => patch({ diceCount: n })}>
             {n} {n === 1 ? 'tärning' : 'tärningar'}
           </button>
         ))}
@@ -447,6 +448,115 @@ const GroupWidget = ({ board, patch, selected }) => {
   );
 };
 
+const SoundWidget = ({ board, patch, selected }) => {
+  const [level, setLevel] = useState(null); // null = mikrofonen är av
+  const [blocked, setBlocked] = useState(false);
+  const stop = useRef(null);
+  const alive = useRef(true);
+  useEffect(() => {
+    alive.current = true;
+    return () => { alive.current = false; stop.current?.(); };
+  }, []);
+
+  // Ljudet mäts bara här i webbläsaren. Inget spelas in eller skickas.
+  const start = async () => {
+    setBlocked(false);
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: { autoGainControl: false, noiseSuppression: false, echoCancellation: false } });
+      const ctx = new AudioContext();
+      const end = () => { stream.getTracks().forEach((t) => t.stop()); ctx.close(); };
+      const analyser = ctx.createAnalyser();
+      analyser.fftSize = 2048;
+      const source = ctx.createMediaStreamSource(stream);
+      source.connect(analyser);
+      await ctx.resume();
+      if (!alive.current) return end();
+      const data = new Float32Array(analyser.fftSize);
+      let smooth = 0;
+      const id = setInterval(() => {
+        analyser.getFloatTimeDomainData(data);
+        const db = 20 * Math.log10(Math.sqrt(data.reduce((s, v) => s + v * v, 0) / data.length) || 1e-6);
+        const now = Math.max(0, Math.min(100, ((db + 65) / 55) * 100)); // -65 dB är tyst, -10 dB är fullt
+        smooth += (now - smooth) * (now > smooth ? 0.35 : 0.12);
+        setLevel(Math.round(smooth));
+      }, 100);
+      stop.current = () => { clearInterval(id); source.disconnect(); end(); stop.current = null; };
+      setLevel(0);
+    } catch {
+      setBlocked(true);
+    }
+  };
+
+  if (level === null) {
+    return (
+      <div className="col middle">
+        <p className="hint">Visar hur högt det låter i klassrummet. Inget spelas in.</p>
+        {blocked && <p className="error" role="alert">Mikrofonen går inte att använda. Tillåt den i webbläsarens adressfält och försök igen.</p>}
+        <button className="btn primary" onClick={start}><Mic /> Starta mikrofonen</button>
+      </div>
+    );
+  }
+  const limit = board.soundLimit;
+  const state = level > limit ? 'high' : level > limit * 0.75 ? 'mid' : 'low';
+  return (
+    <div className="col">
+      <div className={`sound-text ${state}`}>{{ low: 'Lagom', mid: 'Börjar bli högt', high: 'För högt' }[state]}</div>
+      <div className="meter" role="meter" aria-label="Ljudnivå" aria-valuenow={level} aria-valuemin={0} aria-valuemax={100}>
+        {Array.from({ length: 20 }, (_, i) => {
+          const v = i * 5;
+          return <i key={i} className={`${v > limit ? 'high' : v > limit * 0.75 ? 'mid' : 'low'}${level > v ? ' lit' : ''}`} style={{ height: `${35 + i * 3.4}%` }} />;
+        })}
+      </div>
+      {selected && (
+        <div className="row sound-set">
+          <label className="label grow">Gräns för hög nivå
+            <input type="range" min="15" max="95" step="5" value={limit} onChange={(e) => patch({ soundLimit: Number(e.target.value) })} />
+          </label>
+          <button className="btn" onClick={() => { stop.current?.(); setLevel(null); }}><MicOff /> Stäng av</button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const ScoreWidget = ({ board, patch, selected }) => {
+  const teams = board.teams;
+  const edit = (id, d) => patch({ teams: teams.map((t) => (t.id === id ? { ...t, ...d } : t)) });
+  return (
+    <div className="col">
+      <div className="teams">
+        {teams.map((t, i) => (
+          <div key={t.id} className={`team t${i % 4}`}>
+            {selected
+              ? <input className="field" value={t.name} onChange={(e) => edit(t.id, { name: e.target.value })} aria-label="Lagets namn" />
+              : <h3>{t.name}</h3>}
+            <div className="points">{t.points}</div>
+            <div className="row">
+              <button className="btn" onClick={() => edit(t.id, { points: Math.max(0, t.points - 1) })} aria-label={`Minus ett till ${t.name}`}><Minus /></button>
+              <button className="btn grow" onClick={() => edit(t.id, { points: t.points + 1 })} aria-label={`Plus ett till ${t.name}`}><Plus /></button>
+            </div>
+          </div>
+        ))}
+      </div>
+      {selected && (
+        <div className="row">
+          <button className="btn grow" disabled={teams.length >= 6} onClick={() => patch({ teams: [...teams, { id: Date.now(), name: `Lag ${teams.length + 1}`, points: 0 }] })}><Plus /> Lag</button>
+          <button className="btn grow" disabled={teams.length <= 1} onClick={() => patch({ teams: teams.slice(0, -1) })}><Minus /> Lag</button>
+          <button className="btn grow" onClick={() => patch({ teams: teams.map((t) => ({ ...t, points: 0 })) })}><RotateCcw /> Nolla</button>
+        </div>
+      )}
+    </div>
+  );
+};
+
+const LightWidget = ({ board, patch }) => (
+  <div className="light" role="radiogroup" aria-label="Trafikljus">
+    {['Rött', 'Gult', 'Grönt'].map((name, i) => (
+      <button key={name} role="radio" aria-checked={board.light === i} aria-label={name} className={`lamp l${i}`} onClick={() => patch({ light: i })} />
+    ))}
+  </div>
+);
+
 /* ---------- Elevsvar ---------- */
 
 const useAnswers = (kind, boardId, active) => {
@@ -558,19 +668,22 @@ const ExitTicketWidget = ({ board, patch, selected }) => {
   );
 };
 
-// Ordningen här är ordningen i dockan. group: true ger en avdelare före knappen.
+// Ordningen här är ordningen i dockan. group: true ger en avdelare före knappen, tint är ikonens färg.
 export const WIDGETS = {
-  clock: { title: 'Klocka', Icon: Clock, Content: ClockWidget },
-  timer: { title: 'Timer', Icon: AlarmClock, Content: TimerWidget },
-  timetimer: { title: 'Time Timer', Icon: Hourglass, Content: TimeTimerWidget },
-  agenda: { title: 'Agenda', Icon: CalendarCheck, Content: AgendaWidget, group: true },
-  notes: { title: 'Anteckning', Icon: NotebookPen, Content: NotesWidget },
-  bildstod: { title: 'Bildstöd', Icon: Image, Content: PictureWidget },
-  workformat: { title: 'Arbetssätt', Icon: Volume2, Content: WorkFormatWidget },
-  youtube: { title: 'YouTube', Icon: MonitorPlay, Content: YouTubeWidget },
-  randomizer: { title: 'Slumpa elev', Icon: Shuffle, Content: RandomizerWidget, group: true },
-  group: { title: 'Grupper', Icon: Users, Content: GroupWidget },
-  dice: { title: 'Tärning', Icon: Dices, Content: DiceWidget },
-  checkin: { title: 'Incheckning', Icon: SmilePlus, Content: CheckInWidget, group: true },
-  exitticket: { title: 'Exit ticket', Icon: MessageSquareText, Content: ExitTicketWidget },
+  clock: { title: 'Klocka', Icon: Clock, Content: ClockWidget, tint: 'gold' },
+  timer: { title: 'Timer', Icon: AlarmClock, Content: TimerWidget, tint: 'gold' },
+  timetimer: { title: 'Time Timer', Icon: Hourglass, Content: TimeTimerWidget, tint: 'gold' },
+  agenda: { title: 'Agenda', Icon: CalendarCheck, Content: AgendaWidget, tint: 'green', group: true },
+  notes: { title: 'Anteckning', Icon: NotebookPen, Content: NotesWidget, tint: 'green' },
+  bildstod: { title: 'Bildstöd', Icon: Image, Content: PictureWidget, tint: 'green' },
+  youtube: { title: 'YouTube', Icon: MonitorPlay, Content: YouTubeWidget, tint: 'green' },
+  workformat: { title: 'Arbetssätt', Icon: Volume2, Content: WorkFormatWidget, tint: 'red', group: true },
+  sound: { title: 'Ljudnivå', Icon: AudioLines, Content: SoundWidget, tint: 'red' },
+  light: { title: 'Trafikljus', Icon: TrafficCone, Content: LightWidget, tint: 'red' },
+  randomizer: { title: 'Slumpa elev', Icon: Shuffle, Content: RandomizerWidget, tint: 'blue', group: true },
+  group: { title: 'Grupper', Icon: Users, Content: GroupWidget, tint: 'blue' },
+  dice: { title: 'Tärning', Icon: Dices, Content: DiceWidget, tint: 'blue' },
+  score: { title: 'Poäng', Icon: Trophy, Content: ScoreWidget, tint: 'blue' },
+  checkin: { title: 'Incheckning', Icon: SmilePlus, Content: CheckInWidget, tint: 'green', group: true },
+  exitticket: { title: 'Exit ticket', Icon: MessageSquareText, Content: ExitTicketWidget, tint: 'green' },
 };

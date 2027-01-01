@@ -15,7 +15,12 @@ export const DEFAULT_LAYOUT = {
   group: { x: 1050, y: 420, w: 400, h: 400 },
   checkin: { x: 400, y: 150, w: 420, h: 440 },
   exitticket: { x: 450, y: 150, w: 520, h: 460 },
+  sound: { x: 400, y: 120, w: 400, h: 280 },
+  score: { x: 400, y: 120, w: 460, h: 320 },
+  light: { x: 400, y: 120, w: 220, h: 400 },
 };
+
+export const defaultTeams = () => [{ id: 1, name: 'Lag 1', points: 0 }, { id: 2, name: 'Lag 2', points: 0 }];
 
 const newRoundId = () => 'board_' + Math.random().toString(36).slice(2, 11);
 export const newRounds = () => ({ checkin: newRoundId(), exitticket: newRoundId() });
@@ -48,6 +53,10 @@ export const emptyBoard = () => ({
   checkInActive: false,
   exitTicketQuestion: 'Vad tar du med dig från lektionen?',
   exitTicketActive: false,
+  teams: defaultTeams(),
+  light: 2, // 0 rött, 1 gult, 2 grönt
+  soundLimit: 55,
+  diceCount: 2,
   rounds: newRounds(),
   template: null, // { id, name } för den öppnade mallen
 });
@@ -102,6 +111,10 @@ export const toTemplate = (b, name, userId) => ({
   checkInActive: b.checkInActive,
   exitTicketQuestion: b.exitTicketQuestion,
   exitTicketActive: b.exitTicketActive,
+  teams: b.teams,
+  light: b.light,
+  soundLimit: b.soundLimit,
+  diceCount: b.diceCount,
   timestamp: new Date(),
 });
 
@@ -141,6 +154,10 @@ export const fromTemplate = (t, current) => {
     checkInActive: Boolean(t.checkInActive),
     exitTicketQuestion: t.exitTicketQuestion || current.exitTicketQuestion,
     exitTicketActive: Boolean(t.exitTicketActive),
+    teams: t.teams || defaultTeams(),
+    light: t.light ?? 2,
+    soundLimit: t.soundLimit ?? current.soundLimit,
+    diceCount: t.diceCount ?? 2,
     rounds: newRounds(),
     template: { id: t.id, name: t.name },
   };
