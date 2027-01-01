@@ -1,17 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import qrcode from 'qrcode-generator';
-import {
-  AlarmClock, CalendarCheck, Clock, Dices, GripVertical, Hourglass, Image, MessageSquareText, NotebookPen,
-  Pause, Pencil, Play, Plus, RotateCcw, Shuffle, SmilePlus, Trash2, Users, Volume2, MonitorPlay, Check, Trophy, TrafficCone, Minus,
-} from 'lucide-react';
-import { AGENDA_ICONS, MOODS, PICTURE_SUPPORT, WORK_FORMATS } from './data.js';
+import { Check, Dices, GripVertical, Minus, Pause, Pencil, Play, Plus, RotateCcw, Shuffle, Trash2 } from 'lucide-react';
+import { AGENDA_ICONS, MOODS, WORK_FORMATS } from './data.js';
 import { idleTimer, newRounds, parseNames } from './board.js';
 import { loadCloud } from './cloudLoader.js';
+import { youTubeId } from './links.js';
 
 /* ---------- Hjälpare ---------- */
 
-const pad = (n) => String(n).padStart(2, '0');
-const fmt = (s) => `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
+export const pad = (n) => String(n).padStart(2, '0');
+export const fmt = (s) => `${pad(Math.floor(s / 60))}:${pad(s % 60)}`;
 
 const shuffle = (list) => {
   const a = [...list];
@@ -76,7 +74,7 @@ const useCountdown = (run, setRun, total) => {
 
 /* ---------- Widgetar ---------- */
 
-const ClockWidget = () => {
+export const ClockWidget = () => {
   const [now, setNow] = useState(() => new Date());
   useEffect(() => {
     const id = setInterval(() => setNow(new Date()), 1000);
@@ -106,7 +104,7 @@ const TimerButtons = ({ t, steps, onStep }) => (
   </>
 );
 
-const TimerWidget = ({ board, patch }) => {
+export const TimerWidget = ({ board, patch }) => {
   const total = board.timerSeconds;
   const t = useCountdown(board.timerRun, (timerRun) => patch({ timerRun }), total);
   const step = (mins) => {
@@ -122,7 +120,7 @@ const TimerWidget = ({ board, patch }) => {
   );
 };
 
-const TimeTimerWidget = ({ board, patch }) => {
+export const TimeTimerWidget = ({ board, patch }) => {
   const mins = board.timeTimerMinutes;
   const t = useCountdown(board.timeTimerRun, (timeTimerRun) => patch({ timeTimerRun }), mins * 60);
   const step = (d) => {
@@ -155,42 +153,7 @@ const TimeTimerWidget = ({ board, patch }) => {
   );
 };
 
-const PictureWidget = ({ board, patch, selected }) => {
-  const data = board.bildstodData;
-  const set = (d) => patch({ bildstodData: { ...data, ...d } });
-  const [editing, setEditing] = useState(false);
-  if (selected && editing) {
-    return (
-      <div className="col">
-        <div className="row">
-          <input className="field tag-field" value={data.tag} onChange={(e) => set({ tag: e.target.value })} aria-label="Liten rubrik" placeholder="NU" />
-          <input className="field grow" value={data.label} onChange={(e) => set({ label: e.target.value })} aria-label="Text" placeholder="Text" />
-          <button className="btn primary" onClick={() => setEditing(false)}>Klar</button>
-        </div>
-        <div className="picture-grid scroll" data-nodrag>
-          {PICTURE_SUPPORT.map((p) => (
-            <button key={p.label} className={p.icon === data.icon ? 'on' : ''} onClick={() => set(p)}>
-              <span>{p.icon}</span>{p.label}
-            </button>
-          ))}
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div className="center picture">
-      {data.tag && <span className="pill">{data.tag}</span>}
-      <div className="picture-icon">{data.icon}</div>
-      <h2>{data.label}</h2>
-      {selected && <button className="btn corner" onClick={() => setEditing(true)}><Pencil /> Ändra</button>}
-    </div>
-  );
-};
-
-const youTubeId = (url) =>
-  url?.match(/(?:youtu\.be\/|\/(?:v|embed|shorts|live)\/|[?&]v=)([\w-]{11})(?![\w-])/)?.[1] ?? null;
-
-const YouTubeWidget = ({ board, patch, selected }) => {
+export const YouTubeWidget = ({ board, patch, selected }) => {
   const [input, setInput] = useState('');
   const [bad, setBad] = useState(false);
   const id = youTubeId(board.youtubeUrl);
@@ -225,7 +188,7 @@ const YouTubeWidget = ({ board, patch, selected }) => {
   );
 };
 
-const AgendaWidget = ({ board, patch, selected }) => {
+export const AgendaWidget = ({ board, patch, selected }) => {
   const items = board.agendaItems;
   const setItems = (agendaItems) => patch({ agendaItems });
   const edit = (i, d) => setItems(items.map((it, n) => (n === i ? { ...it, ...d } : it)));
@@ -300,14 +263,25 @@ const AgendaWidget = ({ board, patch, selected }) => {
   );
 };
 
-const NotesWidget = ({ board, patch }) => (
-  <textarea className="notes" value={board.notesText} onChange={(e) => patch({ notesText: e.target.value })} placeholder="Skriv här..." aria-label="Anteckningar" />
-);
+export const NotesWidget = ({ board, patch, selected }) => {
+  const size = board.notesSize;
+  return (
+    <div className="col">
+      <textarea className="notes" style={{ '--size': size }} value={board.notesText} onChange={(e) => patch({ notesText: e.target.value })} placeholder="Skriv här..." aria-label="Anteckningar" />
+      {selected && (
+        <div className="row">
+          <button className="btn" disabled={size <= 0.6} onClick={() => patch({ notesSize: size - 0.2 })} aria-label="Mindre text">A−</button>
+          <button className="btn" disabled={size >= 2.6} onClick={() => patch({ notesSize: size + 0.2 })} aria-label="Större text">A+</button>
+        </div>
+      )}
+    </div>
+  );
+};
 
 const DOTS = { 1: [4], 2: [2, 6], 3: [2, 4, 6], 4: [0, 2, 6, 8], 5: [0, 2, 4, 6, 8], 6: [0, 2, 3, 5, 6, 8] };
 const rollDie = () => 1 + Math.floor(Math.random() * 6);
 
-const DiceWidget = ({ board, patch }) => {
+export const DiceWidget = ({ board, patch }) => {
   const [both, setVals] = useState([3, 5]);
   const vals = both.slice(0, board.diceCount);
   const [rolling, setRolling] = useState(false);
@@ -345,7 +319,7 @@ const DiceWidget = ({ board, patch }) => {
   );
 };
 
-const WorkFormatWidget = ({ board, patch, selected }) => {
+export const WorkFormatWidget = ({ board, patch, selected }) => {
   const current = WORK_FORMATS[board.workFormatIdx] || WORK_FORMATS[0];
   return (
     <div className="col">
@@ -374,7 +348,7 @@ const NamesEditor = ({ board, patch, onDone }) => (
   </div>
 );
 
-const RandomizerWidget = ({ board, patch, selected }) => {
+export const RandomizerWidget = ({ board, patch, selected }) => {
   const [editing, setEditing] = useState(false);
   const [spin, setSpin] = useState(null);
   const timer = useRef();
@@ -411,7 +385,7 @@ const RandomizerWidget = ({ board, patch, selected }) => {
   );
 };
 
-const GroupWidget = ({ board, patch, selected }) => {
+export const GroupWidget = ({ board, patch, selected }) => {
   const names = parseNames(board.namesList);
   const make = () => {
     const groups = Array.from({ length: board.numGroups }, () => []);
@@ -448,7 +422,7 @@ const GroupWidget = ({ board, patch, selected }) => {
   );
 };
 
-const ScoreWidget = ({ board, patch, selected }) => {
+export const ScoreWidget = ({ board, patch, selected }) => {
   const teams = board.teams;
   const edit = (id, d) => patch({ teams: teams.map((t) => (t.id === id ? { ...t, ...d } : t)) });
   return (
@@ -478,7 +452,7 @@ const ScoreWidget = ({ board, patch, selected }) => {
   );
 };
 
-const LightWidget = ({ board, patch }) => (
+export const LightWidget = ({ board, patch }) => (
   <div className="light" role="radiogroup" aria-label="Trafikljus">
     {['Rött', 'Gult', 'Grönt'].map((name, i) => (
       <button key={name} role="radio" aria-checked={board.light === i} aria-label={name} className={`lamp l${i}`} onClick={() => patch({ light: i })} />
@@ -488,38 +462,47 @@ const LightWidget = ({ board, patch }) => (
 
 /* ---------- Elevsvar ---------- */
 
-const useAnswers = (kind, boardId, active) => {
-  const [state, setState] = useState({ answers: [], error: false });
+export const useAnswers = (kind, boardId, active) => {
+  const [state, setState] = useState({ answers: [], error: false, owner: null });
   useEffect(() => {
     if (!active) return;
     let stop = () => {};
+    let stopUid = () => {};
     let gone = false;
-    setState({ answers: [], error: false });
+    setState({ answers: [], error: false, owner: null });
     const fail = () => setState((s) => ({ ...s, error: true }));
     (async () => {
       const cloud = await loadCloud();
-      await cloud.ensureUser().catch(() => {});
       if (gone) return;
-      stop = cloud.watchAnswers(kind, boardId, (answers) => setState({ answers, error: false }), fail);
+      // Id:t byts när läraren loggar in eller ut. Då byts även QR-koden.
+      stopUid = cloud.watchUid((owner) => {
+        stop();
+        setState({ answers: [], error: false, owner });
+        stop = cloud.watchAnswers(kind, boardId, owner, (answers) => setState({ answers, error: false, owner }), fail);
+      }, fail);
     })().catch(fail);
-    return () => { gone = true; stop(); };
+    return () => { gone = true; stopUid(); stop(); };
   }, [kind, boardId, active]);
   return state;
 };
 
-const QrCode = ({ student, boardId, question }) => {
-  const url = `${location.href.split(/[?#]/)[0]}?${new URLSearchParams({ student, boardId, q: question })}`;
+// Adressen till elevernas svarssida. owner är tavlans id, som svaren märks med; utan det finns ingen adress än.
+export const studentUrl = (student, boardId, owner, question, options = []) => owner &&
+  `${location.href.split(/[?#]/)[0]}?${new URLSearchParams([['student', student], ['boardId', boardId], ['t', owner], ['q', question], ...options.map((o) => ['o', o])])}`;
+
+export const Qr = ({ value: url, label }) => {
   const { size, path } = useMemo(() => {
     const qr = qrcode(0, 'M');
-    qr.addData(url);
+    qr.addData(url || '');
     qr.make();
     const n = qr.getModuleCount();
     let d = '';
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) d += `M${x + 2} ${y + 2}h1v1h-1z`;
     return { size: n + 4, path: d };
   }, [url]);
+  if (!url) return <div className="qr" />;
   return (
-    <svg className="qr" viewBox={`0 0 ${size} ${size}`} shapeRendering="crispEdges" role="img" aria-label="QR-kod till elevernas svarssida" data-url={url}>
+    <svg className="qr" viewBox={`0 0 ${size} ${size}`} shapeRendering="crispEdges" role="img" aria-label={label} data-url={url}>
       <rect width={size} height={size} fill="#fff" /><path d={path} fill="#1d241a" />
     </svg>
   );
@@ -534,18 +517,18 @@ const QuestionForm = ({ label, value, onChange, onStart }) => (
   </form>
 );
 
-const RoundButtons = ({ onEdit, onNew }) => (
+export const RoundButtons = ({ onEdit, onNew }) => (
   <div className="row">
     <button className="btn" onClick={onEdit}><Pencil /> Ändra frågan</button>
     <button className="btn" onClick={onNew} title="Börja om med noll svar och en ny QR-kod"><RotateCcw /> Ny omgång</button>
   </div>
 );
 
-const CloudError = () => <p className="error" role="alert">Svaren kan inte hämtas just nu. Kolla nätet och ladda om sidan.</p>;
+export const CloudError = () => <p className="error" role="alert">Svaren kan inte hämtas just nu. Kolla nätet och ladda om sidan, eller logga in under Mallar.</p>;
 
-const CheckInWidget = ({ board, patch, selected }) => {
+export const CheckInWidget = ({ board, patch, selected }) => {
   const { checkInQuestion: question, checkInActive: active, rounds } = board;
-  const { answers, error } = useAnswers('checkins', rounds.checkin, active);
+  const { answers, error, owner } = useAnswers('checkins', rounds.checkin, active);
   if (!active) {
     return <QuestionForm label="Fråga till eleverna" value={question} onChange={(q) => patch({ checkInQuestion: q })} onStart={() => patch({ checkInActive: true })} />;
   }
@@ -555,7 +538,7 @@ const CheckInWidget = ({ board, patch, selected }) => {
     <div className="col">
       <h2 className="question">{question}</h2>
       <div className="checkin">
-        <QrCode student="checkin" boardId={rounds.checkin} question={question} />
+        <Qr value={studentUrl('checkin', rounds.checkin, owner, question)} label="QR-kod till elevernas svarssida" />
         <div className="bars">
           {MOODS.map((m, i) => (
             <div key={m.emoji} aria-label={`${m.label}: ${counts[i]}`}>
@@ -574,9 +557,9 @@ const CheckInWidget = ({ board, patch, selected }) => {
 
 const millis = (t) => t?.toMillis?.() ?? 0;
 
-const ExitTicketWidget = ({ board, patch, selected }) => {
+export const ExitTicketWidget = ({ board, patch, selected }) => {
   const { exitTicketQuestion: question, exitTicketActive: active, rounds } = board;
-  const { answers, error } = useAnswers('exittickets', rounds.exitticket, active);
+  const { answers, error, owner } = useAnswers('exittickets', rounds.exitticket, active);
   const tickets = useMemo(() => [...answers].sort((a, b) => millis(a.timestamp) - millis(b.timestamp)), [answers]);
   if (!active) {
     return <QuestionForm label="Fråga till eleverna" value={question} onChange={(q) => patch({ exitTicketQuestion: q })} onStart={() => patch({ exitTicketActive: true })} />;
@@ -585,7 +568,7 @@ const ExitTicketWidget = ({ board, patch, selected }) => {
     <div className="col">
       <div className="exit-head">
         <div><h2 className="question">{question}</h2><p className="hint">{tickets.length} svar</p></div>
-        <QrCode student="exitticket" boardId={rounds.exitticket} question={question} />
+        <Qr value={studentUrl('exitticket', rounds.exitticket, owner, question)} label="QR-kod till elevernas svarssida" />
       </div>
       <div className="tickets scroll">
         {tickets.map((t) => <div key={t.id} className="ticket"><b>{t.name}</b><p>{t.text}</p></div>)}
@@ -595,23 +578,4 @@ const ExitTicketWidget = ({ board, patch, selected }) => {
       {selected && <RoundButtons onEdit={() => patch({ exitTicketActive: false })} onNew={() => patch({ rounds: { ...rounds, exitticket: newRounds().exitticket } })} />}
     </div>
   );
-};
-
-// Ordningen här är ordningen i dockan. group: true ger en avdelare före knappen, tint är ikonens färg.
-export const WIDGETS = {
-  clock: { title: 'Klocka', Icon: Clock, Content: ClockWidget, tint: 'gold' },
-  timer: { title: 'Timer', Icon: AlarmClock, Content: TimerWidget, tint: 'gold' },
-  timetimer: { title: 'Time Timer', Icon: Hourglass, Content: TimeTimerWidget, tint: 'gold' },
-  agenda: { title: 'Agenda', Icon: CalendarCheck, Content: AgendaWidget, tint: 'green', group: true },
-  notes: { title: 'Anteckning', Icon: NotebookPen, Content: NotesWidget, tint: 'green' },
-  bildstod: { title: 'Bildstöd', Icon: Image, Content: PictureWidget, tint: 'green' },
-  youtube: { title: 'YouTube', Icon: MonitorPlay, Content: YouTubeWidget, tint: 'green' },
-  workformat: { title: 'Arbetssätt', Icon: Volume2, Content: WorkFormatWidget, tint: 'red', group: true },
-  light: { title: 'Trafikljus', Icon: TrafficCone, Content: LightWidget, tint: 'red' },
-  randomizer: { title: 'Slumpa elev', Icon: Shuffle, Content: RandomizerWidget, tint: 'blue', group: true },
-  group: { title: 'Grupper', Icon: Users, Content: GroupWidget, tint: 'blue' },
-  dice: { title: 'Tärning', Icon: Dices, Content: DiceWidget, tint: 'blue' },
-  score: { title: 'Poäng', Icon: Trophy, Content: ScoreWidget, tint: 'blue' },
-  checkin: { title: 'Incheckning', Icon: SmilePlus, Content: CheckInWidget, tint: 'green', group: true },
-  exitticket: { title: 'Exit ticket', Icon: MessageSquareText, Content: ExitTicketWidget, tint: 'green' },
 };

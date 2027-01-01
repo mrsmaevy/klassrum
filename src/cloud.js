@@ -16,11 +16,9 @@ const db = getFirestore(app);
 
 const readDocs = (snap) => snap.docs.map((d) => ({ ...d.data(), id: d.id }));
 
-// Elever (och tavlor utan Google-inloggning) är anonymt inloggade.
-export const ensureUser = async () => {
-  await auth.authStateReady();
-  if (!auth.currentUser) await signInAnonymously(auth);
-};
+// Tavlans id, som elevsvaren märks med. Utan Google-inloggning får tavlan ett anonymt id.
+export const watchUid = (cb, onError) =>
+  onAuthStateChanged(auth, (u) => (u ? cb(u.uid) : signInAnonymously(auth).catch(onError)));
 
 export const watchUser = (cb) => onAuthStateChanged(auth, (u) => cb(u && !u.isAnonymous ? u : null));
 export const login = () => signInWithPopup(auth, new GoogleAuthProvider());
@@ -38,6 +36,7 @@ export const saveTemplate = async (id, data) => {
 export const deleteTemplate = (id) => deleteDoc(doc(db, 'templates', id));
 
 // kind är 'checkins' eller 'exittickets'. Hämtar bara den här tavlans svar.
-export const watchAnswers = (kind, boardId, cb, onError) =>
-  onSnapshot(query(collection(db, kind), where('boardId', '==', boardId)), (s) => cb(readDocs(s)), onError);
+// Filtret på teacherId krävs av reglerna i firestore.rules.
+export const watchAnswers = (kind, boardId, teacherId, cb, onError) =>
+  onSnapshot(query(collection(db, kind), where('teacherId', '==', teacherId), where('boardId', '==', boardId)), (s) => cb(readDocs(s)), onError);
 export const sendAnswer = (kind, data) => addDoc(collection(db, kind), { ...data, timestamp: new Date() });
