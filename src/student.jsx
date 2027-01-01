@@ -2,17 +2,16 @@ import { useEffect, useState } from 'react';
 import { loadCloud } from './cloudLoader.js';
 import { MOODS } from './data.js';
 
-const useSend = (kind, boardId) => {
+const useSend = (kind, boardId, teacherId) => {
   const [status, setStatus] = useState('idle');
   useEffect(() => {
-    loadCloud().then((c) => c.ensureUser()).catch(() => {});
+    loadCloud().catch(() => {});
   }, []);
   const send = async (data) => {
     setStatus('sending');
     try {
       const cloud = await loadCloud();
-      await cloud.ensureUser();
-      await cloud.sendAnswer(kind, { boardId, ...data });
+      await cloud.sendAnswer(kind, { boardId, teacherId, ...data });
       setStatus('sent');
     } catch {
       setStatus('error');
@@ -21,19 +20,19 @@ const useSend = (kind, boardId) => {
   return [status, send];
 };
 
-const Page = ({ boardId, status, sentText, children }) => (
+const Page = ({ boardId, teacherId, status, sentText, children }) => (
   <main className="student">
-    {!boardId ? <p className="student-msg">Länken är inte komplett. Skanna QR-koden på tavlan igen.</p>
+    {!boardId || !teacherId ? <p className="student-msg">Länken är inte komplett. Skanna QR-koden på tavlan igen.</p>
       : status === 'sent' ? <p className="student-msg" role="status">{sentText}</p>
       : children}
     {status === 'error' && <p className="student-error" role="alert">Svaret skickades inte. Kolla nätet och försök igen.</p>}
   </main>
 );
 
-export const StudentCheckIn = ({ boardId, question }) => {
-  const [status, send] = useSend('checkins', boardId);
+export const StudentCheckIn = ({ boardId, teacherId, question }) => {
+  const [status, send] = useSend('checkins', boardId, teacherId);
   return (
-    <Page boardId={boardId} status={status} sentText="Tack för ditt svar! ✨">
+    <Page boardId={boardId} teacherId={teacherId} status={status} sentText="Tack för ditt svar! ✨">
       <h1>{question || 'Hur mår du idag?'}</h1>
       <div className="student-moods">
         {MOODS.map(({ emoji, label }) => (
@@ -44,10 +43,10 @@ export const StudentCheckIn = ({ boardId, question }) => {
   );
 };
 
-export const StudentPoll = ({ boardId, question, options }) => {
-  const [status, send] = useSend('checkins', boardId);
+export const StudentPoll = ({ boardId, teacherId, question, options }) => {
+  const [status, send] = useSend('checkins', boardId, teacherId);
   return (
-    <Page boardId={boardId} status={status} sentText="Tack för din röst!">
+    <Page boardId={boardId} teacherId={teacherId} status={status} sentText="Tack för din röst!">
       <h1>{question}</h1>
       <div className="student-options">
         {options.slice(0, 6).map((o, i) => (
@@ -58,13 +57,13 @@ export const StudentPoll = ({ boardId, question, options }) => {
   );
 };
 
-export const StudentExitTicket = ({ boardId, question }) => {
+export const StudentExitTicket = ({ boardId, teacherId, question }) => {
   const [name, setName] = useState('');
   const [text, setText] = useState('');
-  const [status, send] = useSend('exittickets', boardId);
+  const [status, send] = useSend('exittickets', boardId, teacherId);
   const ready = name.trim() && text.trim() && status !== 'sending';
   return (
-    <Page boardId={boardId} status={status} sentText="Skickat! Kolla på tavlan. 📌">
+    <Page boardId={boardId} teacherId={teacherId} status={status} sentText="Skickat! Kolla på tavlan. 📌">
       <h1>{question || 'Din kommentar?'}</h1>
       <form onSubmit={(e) => { e.preventDefault(); if (ready) send({ name: name.trim(), text: text.trim() }); }}>
         <label>Ditt namn

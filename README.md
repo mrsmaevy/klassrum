@@ -15,7 +15,7 @@ Sidan måste öppnas via en webbadress, till exempel `npx serve`. Det går inte 
 
 ## Data
 
-Mallar, incheckningar och exit tickets ligger i Firebase (`src/cloud.js`). Den öppna tavlan, med klasslistan, sparas i webbläsaren.
+Mallar, incheckningar och exit tickets ligger i Firebase (`src/cloud.js`). Reglerna för vem som får läsa och skriva finns i `firestore.rules`. De gäller först när de klistras in i Firebase-konsolen under Firestore Database, Rules. Den öppna tavlan, med klasslistan, sparas i webbläsaren.
 
 ## Bildstöd
 

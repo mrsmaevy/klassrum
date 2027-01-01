@@ -463,38 +463,44 @@ export const LightWidget = ({ board, patch }) => (
 /* ---------- Elevsvar ---------- */
 
 export const useAnswers = (kind, boardId, active) => {
-  const [state, setState] = useState({ answers: [], error: false });
+  const [state, setState] = useState({ answers: [], error: false, owner: null });
   useEffect(() => {
     if (!active) return;
     let stop = () => {};
+    let stopUid = () => {};
     let gone = false;
-    setState({ answers: [], error: false });
+    setState({ answers: [], error: false, owner: null });
     const fail = () => setState((s) => ({ ...s, error: true }));
     (async () => {
       const cloud = await loadCloud();
-      await cloud.ensureUser().catch(() => {});
       if (gone) return;
-      stop = cloud.watchAnswers(kind, boardId, (answers) => setState({ answers, error: false }), fail);
+      // Id:t byts när läraren loggar in eller ut. Då byts även QR-koden.
+      stopUid = cloud.watchUid((owner) => {
+        stop();
+        setState({ answers: [], error: false, owner });
+        stop = cloud.watchAnswers(kind, boardId, owner, (answers) => setState({ answers, error: false, owner }), fail);
+      }, fail);
     })().catch(fail);
-    return () => { gone = true; stop(); };
+    return () => { gone = true; stopUid(); stop(); };
   }, [kind, boardId, active]);
   return state;
 };
 
-// Adressen till elevernas svarssida.
-export const studentUrl = (student, boardId, question, options = []) =>
-  `${location.href.split(/[?#]/)[0]}?${new URLSearchParams([['student', student], ['boardId', boardId], ['q', question], ...options.map((o) => ['o', o])])}`;
+// Adressen till elevernas svarssida. owner är tavlans id, som svaren märks med; utan det finns ingen adress än.
+export const studentUrl = (student, boardId, owner, question, options = []) => owner &&
+  `${location.href.split(/[?#]/)[0]}?${new URLSearchParams([['student', student], ['boardId', boardId], ['t', owner], ['q', question], ...options.map((o) => ['o', o])])}`;
 
 export const Qr = ({ value: url, label }) => {
   const { size, path } = useMemo(() => {
     const qr = qrcode(0, 'M');
-    qr.addData(url);
+    qr.addData(url || '');
     qr.make();
     const n = qr.getModuleCount();
     let d = '';
     for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (qr.isDark(y, x)) d += `M${x + 2} ${y + 2}h1v1h-1z`;
     return { size: n + 4, path: d };
   }, [url]);
+  if (!url) return <div className="qr" />;
   return (
     <svg className="qr" viewBox={`0 0 ${size} ${size}`} shapeRendering="crispEdges" role="img" aria-label={label} data-url={url}>
       <rect width={size} height={size} fill="#fff" /><path d={path} fill="#1d241a" />
@@ -518,11 +524,11 @@ export const RoundButtons = ({ onEdit, onNew }) => (
   </div>
 );
 
-export const CloudError = () => <p className="error" role="alert">Svaren kan inte hämtas just nu. Kolla nätet och ladda om sidan.</p>;
+export const CloudError = () => <p className="error" role="alert">Svaren kan inte hämtas just nu. Kolla nätet och ladda om sidan, eller logga in under Mallar.</p>;
 
 export const CheckInWidget = ({ board, patch, selected }) => {
   const { checkInQuestion: question, checkInActive: active, rounds } = board;
-  const { answers, error } = useAnswers('checkins', rounds.checkin, active);
+  const { answers, error, owner } = useAnswers('checkins', rounds.checkin, active);
   if (!active) {
     return <QuestionForm label="Fråga till eleverna" value={question} onChange={(q) => patch({ checkInQuestion: q })} onStart={() => patch({ checkInActive: true })} />;
   }
@@ -532,7 +538,7 @@ export const CheckInWidget = ({ board, patch, selected }) => {
     <div className="col">
       <h2 className="question">{question}</h2>
       <div className="checkin">
-        <Qr value={studentUrl('checkin', rounds.checkin, question)} label="QR-kod till elevernas svarssida" />
+        <Qr value={studentUrl('checkin', rounds.checkin, owner, question)} label="QR-kod till elevernas svarssida" />
         <div className="bars">
           {MOODS.map((m, i) => (
             <div key={m.emoji} aria-label={`${m.label}: ${counts[i]}`}>
@@ -553,7 +559,7 @@ const millis = (t) => t?.toMillis?.() ?? 0;
 
 export const ExitTicketWidget = ({ board, patch, selected }) => {
   const { exitTicketQuestion: question, exitTicketActive: active, rounds } = board;
-  const { answers, error } = useAnswers('exittickets', rounds.exitticket, active);
+  const { answers, error, owner } = useAnswers('exittickets', rounds.exitticket, active);
   const tickets = useMemo(() => [...answers].sort((a, b) => millis(a.timestamp) - millis(b.timestamp)), [answers]);
   if (!active) {
     return <QuestionForm label="Fråga till eleverna" value={question} onChange={(q) => patch({ exitTicketQuestion: q })} onStart={() => patch({ exitTicketActive: true })} />;
@@ -562,7 +568,7 @@ export const ExitTicketWidget = ({ board, patch, selected }) => {
     <div className="col">
       <div className="exit-head">
         <div><h2 className="question">{question}</h2><p className="hint">{tickets.length} svar</p></div>
-        <Qr value={studentUrl('exitticket', rounds.exitticket, question)} label="QR-kod till elevernas svarssida" />
+        <Qr value={studentUrl('exitticket', rounds.exitticket, owner, question)} label="QR-kod till elevernas svarssida" />
       </div>
       <div className="tickets scroll">
         {tickets.map((t) => <div key={t.id} className="ticket"><b>{t.name}</b><p>{t.text}</p></div>)}

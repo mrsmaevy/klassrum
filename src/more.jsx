@@ -178,7 +178,7 @@ export const PollWidget = ({ board, patch, selected }) => {
   const { rounds } = board;
   const set = (d) => patch({ poll: { ...board.poll, ...d } });
   // Rösterna ligger i samma samling som incheckningen: emoji är alternativets bokstav.
-  const { answers, error } = useAnswers('checkins', rounds.poll, active);
+  const { answers, error, owner } = useAnswers('checkins', rounds.poll, active);
   const filled = options.filter((o) => o.trim());
 
   if (!active) {
@@ -205,7 +205,7 @@ export const PollWidget = ({ board, patch, selected }) => {
     <div className="col">
       <div className="exit-head">
         <div><h2 className="question">{question}</h2><p className="hint">{total} {total === 1 ? 'röst' : 'röster'}</p></div>
-        <Qr value={studentUrl('poll', rounds.poll, question, options)} label="QR-kod till omröstningen" />
+        <Qr value={studentUrl('poll', rounds.poll, owner, question, options)} label="QR-kod till omröstningen" />
       </div>
       <div className="poll-bars">
         {options.map((o, i) => (
